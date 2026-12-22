@@ -107,6 +107,17 @@ def test_a_name_in_capitals_is_never_found_all_lowercase():
     assert find_spans("Nasa launched it.", "NASA") == [(0, 4)]
 
 
+def test_a_name_whose_capital_is_longer_is_found_in_either_spelling():
+    # The capital of "ß" is "SS", so these two spellings case-fold alike.
+    assert find_spans("A meeting in WEISSENBURG.", "Weißenburg") == [(13, 24)]
+    assert find_spans("Weißenburg is small.", "Weißenburg") == [(0, 10)]
+    assert find_spans("weissenburg is small", "Weißenburg") == [(0, 11)]
+    # The mention still ends at the word: "Weißenbürger" is another name.
+    assert find_spans("WEISSENBURGER land", "Weißenburg") == []
+    # A whole word still: the spelling inside a longer one does not count.
+    assert find_spans("Neuweißenburg", "Weißenburg") == []
+
+
 def test_a_name_is_not_found_inside_a_longer_word_in_any_script():
     # A combining mark is part of the word: a vowel sign, an accent written apart.
     assert find_spans("भारतीय रेल", "भारत") == []

@@ -185,6 +185,27 @@ def is_whole_word(text: str, start: int, end: int) -> bool:
     return not (end < len(text) and _one_word(text[end], text[end - 1]))
 
 
+def _case_pattern(name: str) -> str:
+    """``name`` as a regex for every spelling that case-folds to it.
+
+    ``re.IGNORECASE`` compares one character at a time, so it cannot match a
+    character whose other case form is longer: the capital of "ß" is "SS", and
+    "Weißenburg" is written "WEISSENBURG". Such a character becomes an
+    alternation of its forms; every other one is escaped and left to
+    ``re.IGNORECASE``.
+    """
+    parts: list[str] = []
+    for char in name:
+        forms = {char, char.casefold(), char.lower(), char.upper()}
+        forms.discard("")
+        if any(len(form) != len(char) for form in forms):
+            longest_first = sorted(forms, key=lambda form: (-len(form), form))
+            parts.append("(?:" + "|".join(re.escape(form) for form in longest_first) + ")")
+        else:
+            parts.append(re.escape(char))
+    return "".join(parts)
+
+
 def find_spans(text: str, name: str) -> list[tuple[int, int]]:
     """Every occurrence of ``name`` in ``text`` as a whole word
     (:func:`is_whole_word`), whatever its case, none overlapping another.
@@ -194,14 +215,16 @@ def find_spans(text: str, name: str) -> list[tuple[int, int]]:
     in capitals never is ("US" is not the pronoun "us", while "NASA" is found
     as "Nasa"). Where two occurrences overlap, the one written as the name is
     kept. Case is compared by Unicode case folding, so "I" is not the Turkish
-    dotless "ı"."""
+    dotless "ı", and a name whose capital is longer than it is found in either
+    spelling ("Weißenburg" in "WEISSENBURG")."""
     name = name.strip()
     if not name:
         return []
     folded = name.casefold()
+    pattern = _case_pattern(name)
     found = [
         m.span(1)
-        for m in re.finditer(f"(?=({re.escape(name)}))", text, re.IGNORECASE)
+        for m in re.finditer(f"(?=({pattern}))", text, re.IGNORECASE)
         if text[m.start(1) : m.end(1)].casefold() == folded and is_whole_word(text, *m.span(1))
     ]
     if any(c.isupper() for c in name):
