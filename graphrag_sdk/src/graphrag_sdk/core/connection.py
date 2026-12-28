@@ -72,6 +72,10 @@ class ConnectionConfig:
 
     host: str = "localhost"
     port: int = 6379
+    #: Redis logical database index from the URL path (``/2``); 0 when absent.
+    #: FalkorDB keeps its graphs on the server it connects to, so this only
+    #: selects the keyspace the connection lands in.
+    database: int = 0
     username: str | None = None
     password: str | None = field(default=None, repr=False)
     graph_name: str = "knowledge_graph"
@@ -111,9 +115,19 @@ class ConnectionConfig:
                 f"Unsupported URL scheme: {parsed.scheme!r} "
                 "(use 'redis://' for plaintext or 'rediss://' for TLS)"
             )
+        database = 0
+        path = parsed.path.strip("/")
+        if path:
+            if not path.isdigit():
+                raise ValueError(
+                    f"Unsupported database in URL path: {parsed.path!r} "
+                    "(expected a database index, such as '/2')"
+                )
+            database = int(path)
         values: dict[str, Any] = {
             "host": parsed.hostname or "localhost",
             "port": parsed.port or 6379,
+            "database": database,
             # urlparse() returns the user-info still percent-encoded. Decode it
             # the way redis-py's own from_url() does (unquote, not unquote_plus).
             "username": unquote(parsed.username) if parsed.username else None,
@@ -195,6 +209,7 @@ class FalkorDBConnection:
             "port": self.config.port,
             "username": self.config.username,
             "password": self.config.password,
+            "db": self.config.database,
             "max_connections": self.config.max_connections,
             "timeout": self.config.pool_timeout,
             "decode_responses": True,
